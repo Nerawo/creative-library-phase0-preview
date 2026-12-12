@@ -3,6 +3,7 @@ const config=await(await fetch("./config.json",{cache:"no-store"})).json(),base=
 const authKey="creative-library-phase0:auth";
 let session=null,assets=[],files=new Map(),revision=0,imageObject=null,currentTicket=null,pendingSave=null,refreshing=null;
 let epoch=0,abort=new AbortController(),poll=null,report=null,retrying=false;
+let driveConnected=false;const imageCards=new Map();
 const messages={session_required:"请先登录。",session_invalid:"登录会话已过期。",owner_required:"这不是指定 owner。",
  active_session_required:"会话已结束，请重新登录。",drive_authorization_required:"请完成本网站的云端 Google 授权。",
  google_client_not_configured:"服务端尚未配置 Google 客户端。",drive_reauthorization_required:"Google 授权已失效，请重新同意。",
@@ -39,7 +40,7 @@ function wipe(){
 }
 function clear(){
  epoch++;abort.abort();abort=new AbortController();clearInterval(poll);poll=null;session=null;sessionStorage.removeItem(authKey);
- wipe();assets=[];files=new Map();$("#private").hidden=true;$("#login").hidden=false;$("#logout").hidden=true;
+ wipe();assets=[];files=new Map();driveConnected=false;for(const card of imageCards.values())if(card.url)URL.revokeObjectURL(card.url);imageCards.clear();$("#image-list").replaceChildren();$("#private").hidden=true;$("#login").hidden=false;$("#logout").hidden=true;
  for(const id of ["#diagnostics","#probe-report","#media-status"])$(id).textContent="";
  $("#note").value="";$("#media-select").replaceChildren();status("#auth-status","当前页面私人状态已清理。");
 }
@@ -55,10 +56,18 @@ function fillAssets(next){
   $("#media-select").replaceChildren(...options);if(files.has(old))$("#media-select").value=old;
  }
  status("#asset-status","数据库可见："+assets.length+" 个媒体身份，"+files.size+" 个文件表示。每 15 秒自动检查新增登记。");
+ if(driveConnected)for(const f of files.values())if(f.asset.kind==="image"&&f.representation==="original"&&!imageCards.has(f.id)){
+  const card=document.createElement("div"),label=document.createElement("p"),img=document.createElement("img");label.textContent=f.asset.label;img.alt="数据库登记的私人测试图像";card.append(label,img);$("#image-list").append(card);
+  const entry={node:card,url:null};imageCards.set(f.id,entry);const generation=epoch;
+  (async()=>{try{const t=await api("media-ticket",{file_id:f.id}),r=await readMedia(t.url),blob=await r.blob();if(generation!==epoch)return;
+   entry.url=URL.createObjectURL(blob);img.src=entry.url;await img.decode();if(generation!==epoch)return;
+   await api("report",{environment:navigator.userAgent,checks:[{name:"database_image_render",result:"pass",file_id:f.id,bytes:blob.size}]});
+  }catch(e){if(generation===epoch)label.textContent=f.asset.label+"："+e.message;}})();
+ }
 }
 async function refreshAssets(){const p=await api("assets");fillAssets(p.assets);}
 async function state(){
- const p=await api("state");fillAssets(p.assets);revision=p.note.revision;$("#note").value=p.note.body;
+ const p=await api("state");driveConnected=p.driveConnected;fillAssets(p.assets);revision=p.note.revision;$("#note").value=p.note.body;
  $("#private").hidden=false;$("#login").hidden=true;$("#logout").hidden=false;status("#auth-status","已通过指定 owner 与有效 session 检查。");
  status("#drive-status",p.driveConnected?"云端 Drive 已授权；凭证由 Vault 恢复。":"云端 Drive 尚未授权。");
  $("#diagnostics").textContent=JSON.stringify({guide:p.guide,deployment:p.deployment,assets:p.assets.map(a=>({id:a.id,kind:a.kind,files:a.files.length}))},null,2);

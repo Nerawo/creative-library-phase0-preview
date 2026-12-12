@@ -11,7 +11,7 @@
 <div id="private" hidden>
 <section><h2>网站独立 Drive 授权</h2><button id="connect">授权云端读取 Drive</button><button id="disconnect">撤销本应用 Google 授权</button>
 <p id="drive-status" role="status"></p><p>只读授权由本人同意；客户端秘密和 Google token 保存在服务端加密 Vault。这里不提供 Drive 文件夹扫描。</p></section>
-<section><h2>数据库媒体</h2><p id="asset-status" role="status"></p><button id="refresh-assets">刷新数据库媒体</button>
+<section><h2>数据库媒体</h2><p id="asset-status" role="status"></p><button id="refresh-assets">刷新数据库媒体</button><div id="image-list"></div>
 <label>文件与表示<select id="media-select"></select></label>
 <button id="load-media">在网页内加载所选文件</button><button id="renew">续期并恢复进度</button><button id="revoke">撤销当前访问凭证</button>
 <p id="media-status" role="status"></p><img id="image" hidden alt="私人测试图片"><video id="video" hidden controls playsinline crossorigin="anonymous" preload="metadata"></video>
