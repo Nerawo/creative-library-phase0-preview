@@ -1,0 +1,10 @@
+{
+  "id": "./",
+  "name": "Creative Library Phase 0",
+  "short_name": "CL Lab",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f1",
+  "theme_color": "#f6f5f1"
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f5f1"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Creative Library · Phase 0</title><link rel="stylesheet" href="./style.css"><link rel="manifest" href="./manifest.webmanifest"></head>
+<body><main><header><p class="eyebrow">CREATIVE LIBRARY / PRIVATE LAB</p><h1>Phase 0 私人媒体验证</h1>
+<p>Drive 保留原件；数据库决定可见媒体。没有默认转码、Storage 复制或大文件整段哈希前置步骤。</p><button id="theme">切换深色</button></header>
+<section><h2>身份与云端连接</h2><p id="health" role="status">正在检查服务…</p>
+<form id="login"><label>Supabase owner 邮箱<input id="email" type="email" autocomplete="username" required></label>
+<label>密码<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">登录</button></form>
+<button id="logout" hidden>退出并清理页面</button><p id="auth-status" role="status">私人内容需要指定 owner 登录。</p></section>
+<div id="private" hidden>
+<section><h2>网站独立 Drive 授权</h2><button id="connect">授权云端读取 Drive</button><button id="disconnect">撤销本应用 Google 授权</button>
+<p id="drive-status" role="status"></p><p>只读授权由本人同意；客户端秘密和 Google token 保存在服务端加密 Vault。这里不提供 Drive 文件夹扫描。</p></section>
+<section><h2>数据库媒体</h2><p id="asset-status" role="status"></p><button id="refresh-assets">刷新数据库媒体</button>
+<label>文件与表示<select id="media-select"></select></label>
+<button id="load-media">在网页内加载所选文件</button><button id="renew">续期并恢复进度</button><button id="revoke">撤销当前访问凭证</button>
+<p id="media-status" role="status"></p><img id="image" hidden alt="私人测试图片"><video id="video" hidden controls playsinline crossorigin="anonymous" preload="metadata"></video>
+<p>默认先列原件，MP4 派生版只作兼容性对照。请分别确认首帧、声音和手动拖动；自动播放测试会静音。</p></section>
+<section><h2>真实链路检查</h2><button id="run-probe">运行媒体测试</button><button id="expiry">验证 60 秒到期与续期</button>
+<button id="refresh-check">验证 Google token 续期</button><p id="probe-status" role="status"></p>
+<p>大文件只读有限首尾 Range；完整 SHA-256 仅用于不超过 512 KB 的小测试文件。报告自动保存到私人测试域。</p><pre id="probe-report"></pre></section>
+<section><h2>数据库写入回读</h2><label>隔离测试备注<textarea id="note" rows="3" maxlength="4000"></textarea></label>
+<button id="save-note">保存并回读</button><p id="save-status" role="status"></p></section>
+<section><h2>安全诊断</h2><pre id="diagnostics"></pre></section>
+</div><footer>Phase 0 测试入口 · 无私人离线缓存 · 不是正式业务网站</footer></main><script type="module" src="./app.mjs"></script></body></html>
