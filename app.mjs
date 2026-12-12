@@ -145,9 +145,14 @@ $("#run-probe").onclick=async()=>{
   else{
    await check("video_metadata",f,async()=>{await loadFile(f.id);return {duration:$("#video").duration,can_play_type:$("#video").canPlayType(f.mime)};});
    if(currentTicket?.fileId===f.id&&$("#video").readyState>=1){
-    const v=$("#video");v.muted=true;
-    await check("video_decode_play",f,async()=>{const start=v.currentTime;await v.play();await new Promise(r=>setTimeout(r,600));v.pause();
-     if(v.currentTime<=start)throw Error("playback_did_not_advance");return {current_time:v.currentTime,duration:v.duration};});
+    const v=$("#video");v.muted=true;v.scrollIntoView({block:"center",behavior:"instant"});
+    await check("video_decode_play",f,async()=>{const start=v.currentTime;await v.play();
+     const deadline=performance.now()+10000;let frames=null;
+     while(performance.now()<deadline){await new Promise(r=>setTimeout(r,150));frames=v.getVideoPlaybackQuality?.().totalVideoFrames??v.webkitDecodedFrameCount??null;
+      if(v.currentTime>start+.05&&(frames===null||frames>0))break;if(v.error)throw Error("video_decode_failed_"+v.error.code);}
+     const time=v.currentTime;v.pause();
+     if(time<=start+.05)throw Error(v.paused?"playback_not_advancing_or_autopaused":"playback_did_not_advance");
+     return {current_time:time,duration:v.duration};});
     await check("video_seek",f,async()=>{const target=v.duration*.65;await mediaEvent(v,"seeked",()=>v.currentTime=target,15000);
      if(Math.abs(v.currentTime-target)>.5)throw Error("seek_mismatch");return {current_time:v.currentTime,seek_target:target};});
     v.pause();v.muted=false;
