@@ -103,11 +103,11 @@ $("#logout").onclick=async()=>{const t=session?.access_token;clear();if(t)await 
  {method:"POST",headers:{apikey:config.supabaseKey,Authorization:"Bearer "+t}}).catch(()=>{});};
 $("#connect").onclick=async()=>{try{const p=await api("oauth/start",{return_url:location.origin+location.pathname});location.assign(p.url);}
  catch(e){status("#drive-status",e.message,true);}};
-$("#disconnect").onclick=async()=>{try{const p=await api("disconnect",{});driveConnected=false;wipe();
+$("#disconnect").onclick=async()=>{const button=$("#disconnect");button.disabled=true;try{const p=await api("disconnect",{});driveConnected=false;wipe();
  for(const card of imageCards.values())if(card.url)URL.revokeObjectURL(card.url);imageCards.clear();$("#image-list").replaceChildren();
- await api("report",{environment:navigator.userAgent,checks:[{name:"actual_provider_revoke",result:p.providerRevoked?"pass":"fail"}]});
- status("#drive-status",p.providerRevoked?"Google 授权已撤销，服务端凭证与访问能力已清除。可重新授权恢复测试。":"服务端已清除凭证，Google 提供者撤销仍需核实。");
- }catch(e){status("#drive-status",e.message,true);}};
+ await api("report",{environment:navigator.userAgent,checks:[{name:"actual_provider_revoke",result:p.alreadyDisconnected?"blocked":p.providerRevoked?"pass":"fail",...(p.alreadyDisconnected?{error:"already_disconnected"}:{})}]});
+ status("#drive-status",p.alreadyDisconnected?"本应用已经断开；没有重复请求 Google 撤销。":p.providerRevoked?"Google 授权已撤销，服务端凭证与访问能力已清除。可重新授权恢复测试。":"服务端已清除凭证，Google 提供者撤销仍需核实。");
+ }catch(e){status("#drive-status",e.message,true);}finally{button.disabled=false;}};
 $("#refresh-assets").onclick=()=>refreshAssets().catch(e=>status("#asset-status",e.message,true));
 $("#load-media").onclick=()=>loadFile($("#media-select").value).catch(e=>status("#media-status",e.message,true));
 $("#renew").onclick=()=>loadFile(currentTicket?.fileId??$("#media-select").value,{resume:true}).catch(e=>status("#media-status",e.message,true));
