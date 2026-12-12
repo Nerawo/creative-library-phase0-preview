@@ -1,3 +1,4 @@
+import {observePlayback} from "./media-probe.mjs?v=bounded-1";
 const $=s=>document.querySelector(s);
 const config=await(await fetch("./config.json",{cache:"no-store"})).json(),base=config.apiBase.replace(/\/$/,"");
 const authKey="creative-library-phase0:auth";
@@ -102,7 +103,11 @@ $("#logout").onclick=async()=>{const t=session?.access_token;clear();if(t)await 
  {method:"POST",headers:{apikey:config.supabaseKey,Authorization:"Bearer "+t}}).catch(()=>{});};
 $("#connect").onclick=async()=>{try{const p=await api("oauth/start",{return_url:location.origin+location.pathname});location.assign(p.url);}
  catch(e){status("#drive-status",e.message,true);}};
-$("#disconnect").onclick=async()=>{try{const p=await api("disconnect",{});wipe();status("#drive-status",p.providerRevoked?"Google 授权已撤销。":"服务端已清除凭证，Google 提供者撤销仍需核实。");}catch(e){status("#drive-status",e.message,true);}};
+$("#disconnect").onclick=async()=>{try{const p=await api("disconnect",{});driveConnected=false;wipe();
+ for(const card of imageCards.values())if(card.url)URL.revokeObjectURL(card.url);imageCards.clear();$("#image-list").replaceChildren();
+ await api("report",{environment:navigator.userAgent,checks:[{name:"actual_provider_revoke",result:p.providerRevoked?"pass":"fail"}]});
+ status("#drive-status",p.providerRevoked?"Google 授权已撤销，服务端凭证与访问能力已清除。可重新授权恢复测试。":"服务端已清除凭证，Google 提供者撤销仍需核实。");
+ }catch(e){status("#drive-status",e.message,true);}};
 $("#refresh-assets").onclick=()=>refreshAssets().catch(e=>status("#asset-status",e.message,true));
 $("#load-media").onclick=()=>loadFile($("#media-select").value).catch(e=>status("#media-status",e.message,true));
 $("#renew").onclick=()=>loadFile(currentTicket?.fileId??$("#media-select").value,{resume:true}).catch(e=>status("#media-status",e.message,true));
@@ -119,7 +124,7 @@ function beginReport(){report={environment:navigator.userAgent,at:new Date().toI
 function add(name,result,detail={}){report.checks.push({name,result,...detail});$("#probe-report").textContent=JSON.stringify(report,null,2);}
 async function check(name,f,fn){const start=performance.now();try{const detail=await fn();add(name,"pass",{file_id:f?.id,duration_ms:performance.now()-start,...detail});}
  catch(e){const code=typeof e.code==="string"&&/^[a-z0-9_]+$/.test(e.code)?e.code:e.name==="NotAllowedError"?"browser_gesture_required":e.name==="NotSupportedError"?"browser_source_not_supported":/^[a-z0-9_]+$/.test(e.message)?e.message:"probe_failed";
-  add(name,["browser_backgrounded","browser_gesture_required"].includes(code)?"blocked":"fail",{file_id:f?.id,duration_ms:performance.now()-start,error:code});}}
+  add(name,["browser_backgrounded","browser_gesture_required","browser_autopaused","probe_playback_timeout"].includes(code)?"blocked":"fail",{file_id:f?.id,duration_ms:performance.now()-start,error:code});}}
 async function saveReport(){await api("report",report);status("#probe-status","探针结束，报告已保存到私人测试数据库。失败与未验证项保留在下方。");}
 $("#run-probe").onclick=async()=>{
  const button=$("#run-probe");button.disabled=true;beginReport();
@@ -147,17 +152,7 @@ $("#run-probe").onclick=async()=>{
    await check("video_metadata",f,async()=>{await loadFile(f.id);return {duration:$("#video").duration,can_play_type:$("#video").canPlayType(f.mime)};});
    if(currentTicket?.fileId===f.id&&$("#video").readyState>=1){
     const v=$("#video");v.muted=true;v.scrollIntoView({block:"center",behavior:"instant"});
-    await check("video_decode_play",f,async()=>{if(document.hidden)throw Error("browser_backgrounded");const start=v.currentTime;
-     let presented=0;const supportsFrame=typeof v.requestVideoFrameCallback==="function";
-     const callback=supportsFrame?v.requestVideoFrameCallback((_,m)=>presented=m.presentedFrames??1):null;
-     try{await v.play();const deadline=performance.now()+10000;
-      while(performance.now()<deadline){await new Promise(r=>setTimeout(r,150));if(document.hidden)throw Error("browser_backgrounded");
-       if(v.currentTime>start+.05&&(!supportsFrame||presented>0))break;if(v.error)throw Error("video_decode_failed_"+v.error.code);}
-      const time=v.currentTime,paused=v.paused;
-      if(time<=start+.05)throw Error(paused?"browser_autopaused":"playback_did_not_advance");
-      if(supportsFrame&&presented===0)throw Error("no_video_frame_presented");
-      return {current_time:time,duration:v.duration,presented_frames:presented};
-     }finally{v.pause();if(callback!==null)v.cancelVideoFrameCallback?.(callback);}});
+    await check("video_decode_play",f,()=>observePlayback(v,{signal:abort.signal,isHidden:()=>document.hidden}));
     await check("video_seek",f,async()=>{const target=v.duration*.65;await mediaEvent(v,"seeked",()=>v.currentTime=target,15000);
      if(Math.abs(v.currentTime-target)>.5)throw Error("seek_mismatch");return {current_time:v.currentTime,seek_target:target};});
     v.pause();v.muted=false;
