@@ -118,7 +118,8 @@ $("#theme").onclick=()=>{const dark=document.documentElement.dataset.theme!=="da
 function beginReport(){report={environment:navigator.userAgent,at:new Date().toISOString(),checks:[]};}
 function add(name,result,detail={}){report.checks.push({name,result,...detail});$("#probe-report").textContent=JSON.stringify(report,null,2);}
 async function check(name,f,fn){const start=performance.now();try{const detail=await fn();add(name,"pass",{file_id:f?.id,duration_ms:performance.now()-start,...detail});}
- catch(e){add(name,"fail",{file_id:f?.id,duration_ms:performance.now()-start,error:/^[a-z0-9_]+$/.test(e.code??e.message)?e.code??e.message:"probe_failed"});}}
+ catch(e){const code=typeof e.code==="string"&&/^[a-z0-9_]+$/.test(e.code)?e.code:e.name==="NotAllowedError"?"browser_gesture_required":e.name==="NotSupportedError"?"browser_source_not_supported":/^[a-z0-9_]+$/.test(e.message)?e.message:"probe_failed";
+  add(name,["browser_backgrounded","browser_gesture_required"].includes(code)?"blocked":"fail",{file_id:f?.id,duration_ms:performance.now()-start,error:code});}}
 async function saveReport(){await api("report",report);status("#probe-status","探针结束，报告已保存到私人测试数据库。失败与未验证项保留在下方。");}
 $("#run-probe").onclick=async()=>{
  const button=$("#run-probe");button.disabled=true;beginReport();
@@ -146,13 +147,17 @@ $("#run-probe").onclick=async()=>{
    await check("video_metadata",f,async()=>{await loadFile(f.id);return {duration:$("#video").duration,can_play_type:$("#video").canPlayType(f.mime)};});
    if(currentTicket?.fileId===f.id&&$("#video").readyState>=1){
     const v=$("#video");v.muted=true;v.scrollIntoView({block:"center",behavior:"instant"});
-    await check("video_decode_play",f,async()=>{const start=v.currentTime;await v.play();
-     const deadline=performance.now()+10000;let frames=null;
-     while(performance.now()<deadline){await new Promise(r=>setTimeout(r,150));frames=v.getVideoPlaybackQuality?.().totalVideoFrames??v.webkitDecodedFrameCount??null;
-      if(v.currentTime>start+.05&&(frames===null||frames>0))break;if(v.error)throw Error("video_decode_failed_"+v.error.code);}
-     const time=v.currentTime;v.pause();
-     if(time<=start+.05)throw Error(v.paused?"playback_not_advancing_or_autopaused":"playback_did_not_advance");
-     return {current_time:time,duration:v.duration};});
+    await check("video_decode_play",f,async()=>{if(document.hidden)throw Error("browser_backgrounded");const start=v.currentTime;
+     let presented=0;const supportsFrame=typeof v.requestVideoFrameCallback==="function";
+     const callback=supportsFrame?v.requestVideoFrameCallback((_,m)=>presented=m.presentedFrames??1):null;
+     try{await v.play();const deadline=performance.now()+10000;
+      while(performance.now()<deadline){await new Promise(r=>setTimeout(r,150));if(document.hidden)throw Error("browser_backgrounded");
+       if(v.currentTime>start+.05&&(!supportsFrame||presented>0))break;if(v.error)throw Error("video_decode_failed_"+v.error.code);}
+      const time=v.currentTime,paused=v.paused;
+      if(time<=start+.05)throw Error(paused?"browser_autopaused":"playback_did_not_advance");
+      if(supportsFrame&&presented===0)throw Error("no_video_frame_presented");
+      return {current_time:time,duration:v.duration,presented_frames:presented};
+     }finally{v.pause();if(callback!==null)v.cancelVideoFrameCallback?.(callback);}});
     await check("video_seek",f,async()=>{const target=v.duration*.65;await mediaEvent(v,"seeked",()=>v.currentTime=target,15000);
      if(Math.abs(v.currentTime-target)>.5)throw Error("seek_mismatch");return {current_time:v.currentTime,seek_target:target};});
     v.pause();v.muted=false;
